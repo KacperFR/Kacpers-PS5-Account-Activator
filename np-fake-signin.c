@@ -65,6 +65,7 @@ extern int32_t sceRegMgrGetBin(uint32_t key, void *value, size_t size);
 /* Runtime buffers */
 static unsigned char cfg[8192];
 static unsigned char acct_buf[224];
+static unsigned char auth_buf[sizeof(auth_dat)];
 
 /* HMAC-MD5 key for dat files */
 static const uint8_t dat_hmac_key[16] = {
@@ -116,6 +117,17 @@ static void build_account(const char *online_id, const uint8_t *account_id,
     memcpy(acct_buf + 0xC0, hex_hash, 32);
 }
 
+static void build_auth(void) {
+    memcpy(auth_buf, auth_dat, sizeof(auth_buf));
+    if (sizeof(auth_buf) >= 0x4B0) {
+        uint32_t ver = 1;
+        memcpy(auth_buf + 0x488, &ver, 4);
+        char hex_hash[33] = {0};
+        hmac_md5_hex(dat_hmac_key, sizeof(dat_hmac_key), auth_buf, 0x488, hex_hash);
+        memcpy(auth_buf + 0x490, hex_hash, 32);
+    }
+}
+
 static int write_file(const char *path, const unsigned char *data, size_t len) {
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return -1;
@@ -141,7 +153,7 @@ static int write_np_files(uint32_t userId) {
     int rc = 0;
     if (write_np_file(userId, "/system_data/priv/home/%x/config.dat", cfg, sizeof(cfg)) != 0) rc = -1;
     if (write_np_file(userId, "/system_data/priv/home/%x/np/account.dat", acct_buf, sizeof(acct_buf)) != 0) rc = -1;
-    if (write_np_file(userId, "/system_data/priv/home/%x/np/auth.dat", auth_dat, sizeof(auth_dat)) != 0) rc = -1;
+    if (write_np_file(userId, "/system_data/priv/home/%x/np/auth.dat", auth_buf, sizeof(auth_buf)) != 0) rc = -1;
     return rc;
 }
 
@@ -264,6 +276,7 @@ int main(void) {
 
     build_config(username, (const uint8_t *)&account_id);
     build_account(username, (const uint8_t *)&account_id, region.country, region.lang, region.locale);
+    build_auth();
 
     int file_rc = write_np_files((uint32_t)user_id);
     int reg_rc  = set_registry_from_config(account_numb);

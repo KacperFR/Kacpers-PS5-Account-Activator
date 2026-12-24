@@ -21,6 +21,7 @@
 - **Built against `ps5-payload-dev/sdk` HEAD** instead of `v0.42`, adding full `0x1423` (14.00–14.42) kernel offsets.
 - **`crt1.o` compiled from SDK source with `clang-18` / `lld-18`** (per [0iy/ps5-14.23-build-guide](https://github.com/0iy/ps5-14.23-build-guide)), avoiding the silent pre-`main()` crash on 14.23 caused by the `clang-22` `crt1.o` in the SDK release ZIP.
 - Automated GitHub Actions (`ubuntu-24.04`) CI with `__kernel_init` verification (`>= 3000` bytes) and GitHub Release packaging.
+- **Fixed corrupted `auth.dat` HMAC-MD5 (`v2.1.2-14.23`)**: Upstream `prepare_upstream.sh` ran `earthonion/np-fake-signin`'s `patch_dat_files.py` with its placeholder all-zero `HMAC_KEY`, overwriting `auth.dat`'s valid HMAC-MD5 signature and causing `SceShellCore` to reject it on boot ("You're not signed in" in Game Base). Now re-signed with the real key both in `prepare_upstream.sh` (with a build-time guard) and at runtime in `np-fake-signin.c`.
 - **Fixed false "Already Signed in" skip (`v2.1.1-14.23`)**: Always writes `auth.dat`, `account.dat`, `config.dat`, and NP registry keys (preserving any existing Account ID so saves are untouched) and verifies writes instead of skipping when a stale/previous PSN or slot-1 `signin_flag` is present. Clearly prompts to **reboot PS5 to apply** (required on PS5 for Game Base / ShellCore to pick up the fake sign-in).
 - Compatible with **[ElNino](https://github.com/BreadJS/elnino)** (`14.00–14.23`) + `elfldr`.
 
