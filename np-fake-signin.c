@@ -131,17 +131,21 @@ static int write_np_file(uint32_t userId, const char *fmt,
     return write_file(path, data, len);
 }
 
-static void write_np_files(uint32_t userId) {
+static int write_np_files(uint32_t userId) {
     char dir[256];
+    snprintf(dir, sizeof(dir), "/system_data/priv/home/%x", userId);
+    mkdir(dir, 0755);
     snprintf(dir, sizeof(dir), "/system_data/priv/home/%x/np", userId);
     mkdir(dir, 0755);
 
-    write_np_file(userId, "/system_data/priv/home/%x/config.dat", cfg, sizeof(cfg));
-    write_np_file(userId, "/system_data/priv/home/%x/np/account.dat", acct_buf, sizeof(acct_buf));
-    write_np_file(userId, "/system_data/priv/home/%x/np/auth.dat", auth_dat, sizeof(auth_dat));
+    int rc = 0;
+    if (write_np_file(userId, "/system_data/priv/home/%x/config.dat", cfg, sizeof(cfg)) != 0) rc = -1;
+    if (write_np_file(userId, "/system_data/priv/home/%x/np/account.dat", acct_buf, sizeof(acct_buf)) != 0) rc = -1;
+    if (write_np_file(userId, "/system_data/priv/home/%x/np/auth.dat", auth_dat, sizeof(auth_dat)) != 0) rc = -1;
+    return rc;
 }
 
-static void write_registry_state(uint32_t off) {
+static int write_registry_state(uint32_t off) {
     sceRegMgrSetStr(REG_KEY_EMAIL + off, (const char *)(cfg + 0x108), 65);
     sceRegMgrSetStr(REG_KEY_NP_ENV + off, (const char *)(cfg + 0x177), 17);
     sceRegMgrSetStr(REG_KEY_ONLINE_ID + off, (const char *)(cfg + 0x1AD), 17);
@@ -155,7 +159,8 @@ static void write_registry_state(uint32_t off) {
     memcpy(&val, cfg + 0x4C, 4); sceRegMgrSetInt(REG_KEY_FLAG_3 + off, val);
     memcpy(&val, cfg + 0x5C, 4); sceRegMgrSetInt(REG_KEY_FLAG_5C + off, val);
     memcpy(&val, cfg + 0x1F4, 4); sceRegMgrSetInt(REG_KEY_FIELD_1F4 + off, val);
-    memcpy(&val, cfg + 0x1F8, 4); sceRegMgrSetInt(REG_KEY_SIGNIN_FLAG + off, val);
+    memcpy(&val, cfg + 0x1F8, 4);
+    int signin_rc = sceRegMgrSetInt(REG_KEY_SIGNIN_FLAG + off, val);
     memcpy(&val, cfg + 0x1FC, 4); sceRegMgrSetInt(REG_KEY_FIELD_1FC + off, val);
 
     memcpy(&val, cfg + 0xA4, 4); sceRegMgrSetInt(REG_KEY_NP_0xA4 + off, val);
@@ -165,32 +170,23 @@ static void write_registry_state(uint32_t off) {
     memcpy(&val, cfg + 0xDC, 4); sceRegMgrSetInt(REG_KEY_NP_0xDC + off, val);
     memcpy(&val, cfg + 0xF4, 4); sceRegMgrSetInt(REG_KEY_NP_0xF4 + off, val);
 
-    sceRegMgrSetStr(REG_KEY_EXT_0x1100 + off, (const char *)(cfg + 0x1100), 65);
-    sceRegMgrSetStr(REG_KEY_EXT_0x1141 + off, (const char *)(cfg + 0x1141), 11);
-    sceRegMgrSetStr(REG_KEY_EXT_0x114C + off, (const char *)(cfg + 0x114C), 65);
+    if (cfg[0x1100] != 0)
+        sceRegMgrSetStr(REG_KEY_EXT_0x1100 + off, (const char *)(cfg + 0x1100), 65);
+    if (cfg[0x1141] != 0)
+        sceRegMgrSetStr(REG_KEY_EXT_0x1141 + off, (const char *)(cfg + 0x1141), 11);
+    if (cfg[0x114C] != 0)
+        sceRegMgrSetStr(REG_KEY_EXT_0x114C + off, (const char *)(cfg + 0x114C), 65);
+    return signin_rc;
 }
 
-static void set_registry_from_config(int account_numb) {
+static int set_registry_from_config(int account_numb) {
     uint32_t slot_off = (uint32_t)(account_numb - 1) * 0x10000;
-    write_registry_state(0);
-    write_registry_state(slot_off);
-}
-
-static int is_ps5_fake_signed_in(int account_numb, uint64_t account_id) {
-    if (account_id == 0) return 0;
-
-    uint32_t slot_off = (uint32_t)(account_numb - 1) * 0x10000;
-    int32_t signin_flag = 0;
-    char online_id[17] = {0};
-
-    if (sceRegMgrGetInt(REG_KEY_SIGNIN_FLAG + slot_off, &signin_flag) != 0) {
-        sceRegMgrGetInt(REG_KEY_SIGNIN_FLAG, &signin_flag);
+    int rc = write_registry_state(0);
+    if (account_numb > 1) {
+        int rc2 = write_registry_state(slot_off);
+        if (rc2 != 0) rc = rc2;
     }
-    if (sceRegMgrGetStr(REG_KEY_ONLINE_ID + slot_off, online_id, sizeof(online_id)) != 0 || online_id[0] == '\0') {
-        sceRegMgrGetStr(REG_KEY_ONLINE_ID, online_id, sizeof(online_id));
-    }
-
-    return (signin_flag == 0x02 && online_id[0] != '\0');
+    return rc;
 }
 
 int main(void) {
@@ -220,18 +216,9 @@ int main(void) {
         return 1;
     }
 
-    /* Step 2: Check if user is already signed in */
-    if (is_ps5_fake_signed_in(account_numb, account_id)) {
-        if (activated_changed) {
-            notify_epinor("Activated + Signed in🐈");
-        } else {
-            notify_epinor("Already Activated + Signed in🐈");
-        }
-        sceUserServiceTerminate();
-        return 0;
-    }
-
-    /* Step 3: Detect region from system language */
+    /* Step 2: Detect region from system language (always write NP files + registry
+     * so stale/expired PSN registry flags never cause a false "Already Signed in" skip;
+     * existing non-zero Account ID is preserved by account_activator_run above). */
     struct { const char *country; const char *lang; const char *locale; } region = {"us", "en", "en-US"};
     int32_t sys_lang = 1;
     if (sceSystemServiceParamGetInt(1 /* LANG */, &sys_lang) == 0) {
@@ -269,23 +256,31 @@ int main(void) {
         }
     }
 
-    /* Step 4: Build & Write NP files and Registry */
+    /* Step 3: Build & Write NP files and Registry */
     memcpy(cfg, config_dat, sizeof(cfg));
     patch_str(cfg, 0x1BE, region.country, 3);
     patch_str(cfg, 0x1C1, region.lang, 6);
-    patch_str(cfg, 0x1C7, region.locale, 16);
+    patch_str(cfg, 0x1C7, region.locale, 36);
 
     build_config(username, (const uint8_t *)&account_id);
     build_account(username, (const uint8_t *)&account_id, region.country, region.lang, region.locale);
 
-    write_np_files((uint32_t)user_id);
-    set_registry_from_config(account_numb);
+    int file_rc = write_np_files((uint32_t)user_id);
+    int reg_rc  = set_registry_from_config(account_numb);
 
-    /* Step 5: Report clean notification */
+    if (file_rc != 0 || reg_rc != 0) {
+        char err_msg[160];
+        snprintf(err_msg, sizeof(err_msg), "Fake Sign-in failed (file=%d reg=0x%x)❌", file_rc, (unsigned)reg_rc);
+        notify_epinor(err_msg);
+        sceUserServiceTerminate();
+        return 1;
+    }
+
+    /* Step 4: Report clean notification (PS5 requires a reboot for ShellCore/Game Base to reload NP state) */
     if (activated_changed) {
-        notify_epinor("Activated + Signed in🐈");
+        notify_epinor("Activated + Fake Signed in!\nReboot PS5 to apply.");
     } else {
-        notify_epinor("Signed in🐈");
+        notify_epinor("Fake Sign-in applied!\nReboot PS5 to apply.");
     }
 
     sceUserServiceTerminate();

@@ -21,6 +21,7 @@
 - **Built against `ps5-payload-dev/sdk` HEAD** instead of `v0.42`, adding full `0x1423` (14.00–14.42) kernel offsets.
 - **`crt1.o` compiled from SDK source with `clang-18` / `lld-18`** (per [0iy/ps5-14.23-build-guide](https://github.com/0iy/ps5-14.23-build-guide)), avoiding the silent pre-`main()` crash on 14.23 caused by the `clang-22` `crt1.o` in the SDK release ZIP.
 - Automated GitHub Actions (`ubuntu-24.04`) CI with `__kernel_init` verification (`>= 3000` bytes) and GitHub Release packaging.
+- **Fixed false "Already Signed in" skip (`v2.1.1-14.23`)**: Always writes `auth.dat`, `account.dat`, `config.dat`, and NP registry keys (preserving any existing Account ID so saves are untouched) and verifies writes instead of skipping when a stale/previous PSN or slot-1 `signin_flag` is present. Clearly prompts to **reboot PS5 to apply** (required on PS5 for Game Base / ShellCore to pick up the fake sign-in).
 - Compatible with **[ElNino](https://github.com/BreadJS/elnino)** (`14.00–14.23`) + `elfldr`.
 
 ---
@@ -43,11 +44,10 @@
 
 ### State Matrix
 
-| Initial Account State | Initial NP State | Action Taken by Payload | PS5 Notification |
-| :--- | :--- | :--- | :--- |
-| Inactive | Signed Out | **Activates Account** -> **Applies Fake Signin** | `Activated + Signed in🐈` |
-| Active | Signed Out | *Skips Activation* -> **Applies Fake Signin** | `Signed in🐈` |
-| Active | Signed In | *Skips Activation* -> *Skips Fake Signin* | `Already Activated + Signed in🐈` |
+| Initial Account State | Action Taken by Payload | PS5 Notification |
+| :--- | :--- | :--- |
+| Inactive (`account_id == 0`) | **Activates Account** -> **Writes NP Fake Sign-in files & registry** | `Activated + Fake Signed in! Reboot PS5 to apply.` |
+| Active (`account_id != 0`) | *Preserves Account ID* -> **Writes/refreshes NP Fake Sign-in files & registry** | `Fake Sign-in applied! Reboot PS5 to apply.` |
 
 ---
 
