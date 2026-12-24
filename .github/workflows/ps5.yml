@@ -1,56 +1,65 @@
-name: EPINOR Combined PS5
+name: Build PS5 14.23 Payload
 
 on:
   push:
     branches:
       - main
     tags:
-      - 'v*.*.*'
+      - 'v*'
   pull_request:
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build ELF
+    name: Build ELF (PS5 14.23)
     runs-on: ubuntu-24.04
+    env:
+      LLVM_CONFIG: /usr/bin/llvm-config-18
 
     steps:
       - name: Checkout payload
         uses: actions/checkout@v4
 
-      - name: Cache PS5 Payload SDK & Vendor
-        id: cache-sdk
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ runner.temp }}/ps5-payload-sdk
-            .vendor
-          key: ${{ runner.os }}-ps5-sdk-v0.42-vendor-v1.1
-
-      - name: Checkout PS5 Payload SDK v0.42
-        if: steps.cache-sdk.outputs.cache-hit != 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: ps5-payload-dev/sdk
-          ref: v0.42
-          path: sdk
-
-      - name: Install SDK host dependencies
+      - name: Install SDK host dependencies (clang-18 / lld-18)
         run: |
           set -euxo pipefail
           sudo apt-get update
           sudo apt-get install -y \
             clang-18 \
             lld-18 \
+            llvm-18 \
+            build-essential \
+            binutils \
             python3 \
-            xxd
+            xxd \
+            git \
+            make
 
-      - name: Install PS5 Payload SDK
-        if: steps.cache-sdk.outputs.cache-hit != 'true'
+      - name: Checkout PS5 Payload SDK HEAD
+        uses: actions/checkout@v4
+        with:
+          repository: ps5-payload-dev/sdk
+          path: sdk
+
+      - name: Build & install PS5 Payload SDK HEAD with clang-18
         working-directory: sdk
         run: |
           set -euxo pipefail
-          make DESTDIR="${{ runner.temp }}/ps5-payload-sdk" clean install
+          echo "SDK HEAD commit: $(git rev-parse --short HEAD)"
+          make DESTDIR="${{ runner.temp }}/ps5-payload-sdk" LLVM_CONFIG="$LLVM_CONFIG" clean install
+
+      - name: Verify crt1.o (__kernel_init size and compiler)
+        run: |
+          set -euo pipefail
+          CRT1="${{ runner.temp }}/ps5-payload-sdk/target/lib/crt1.o"
+          readelf -sW "$CRT1" | grep __kernel_init
+          readelf -p .comment "$CRT1" || true
+          SIZE=$(readelf -sW "$CRT1" | awk '$4 == "FUNC" && $8 == "__kernel_init" {print $3; exit}')
+          echo "__kernel_init size = ${SIZE} bytes"
+          if [ -z "$SIZE" ] || [ "$SIZE" -lt 3000 ]; then
+            echo "ERROR: __kernel_init size (${SIZE:-0}) is too small (< 3000); clang-18 crt1.o build failed!" >&2
+            exit 1
+          fi
 
       - name: Validate Project Structure
         run: |
@@ -71,16 +80,18 @@ jobs:
           test -s AIO-Activator.elf
           file AIO-Activator.elf
           readelf -h AIO-Activator.elf
+          readelf -p .comment AIO-Activator.elf || true
 
       - name: Generate checksum
         run: |
           set -euxo pipefail
           sha256sum AIO-Activator.elf > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Upload payload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AIO-Activator
+          name: Kacpers-PS5-Account-Activator-14.23
           if-no-files-found: error
           path: |
             AIO-Activator.elf
@@ -89,7 +100,7 @@ jobs:
   release:
     name: Create GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -98,7 +109,7 @@ jobs:
       - name: Download build artifact
         uses: actions/download-artifact@v4
         with:
-          name: AIO-Activator
+          name: Kacpers-PS5-Account-Activator-14.23
           path: dist
 
       - name: Verify release files
@@ -111,8 +122,22 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          name: Kacper's PS5 Account Activator ${{ github.ref_name }} (PS5 14.23)
           generate_release_notes: true
           prerelease: false
+          body: |
+            PS5 firmware **14.23** port of [Epinorr/ps5-account-activator](https://github.com/Epinorr/ps5-account-activator) (`v2.1.0`) — all-in-one offline Account Activator + NP Fake Signin payload.
+
+            ### Build Details
+            - Built against `ps5-payload-dev/sdk` HEAD (includes `0x1423` kernel offsets).
+            - `crt1.o` compiled from SDK source with **clang-18 / lld-18** (per [0iy/ps5-14.23-build-guide](https://github.com/0iy/ps5-14.23-build-guide)) to avoid the `clang-22` pre-`main()` crash on 14.23.
+            - Compatible with PS5 firmware **14.23** via [ElNino](https://github.com/BreadJS/elnino) + `elfldr`.
+
+            ### Usage
+            1. Jailbreak your 14.23 PS5 (e.g. with [ElNino](https://github.com/BreadJS/elnino)) so `elfldr` is listening on port `9021`.
+            2. Log into the local PS5 user profile you want to offline-activate.
+            3. Send `AIO-Activator.elf` to `<PS5-IP>:9021`.
+            4. Wait for the on-screen notification confirming activation & fake sign-in, then reboot or re-login to apply all profile changes.
           files: |
             dist/AIO-Activator.elf
             dist/SHA256SUMS.txt

@@ -1,123 +1,105 @@
 <div align="center">
-<img src="assets/banner.png" alt="PS5 Activator Payload" width="100%">
+<img src="assets/banner.png" alt="Kacper's PS5 Account Activator" width="100%">
 
-**A lightweight, all-in-one PS5 ELF payload that seamlessly combines offline account activation with PlayStation Network (NP) Fake Signin in a single execution.**
+# Kacper's PS5 Account Activator (PS5 14.23)
 
-[![Build Status](https://img.shields.io/github/actions/workflow/status/Epinorr/ps5-account-activator/ps5.yml?branch=main&style=flat-square&logo=github&label=Build)](../../actions)
-[![Latest Release](https://img.shields.io/github/v/release/Epinorr/ps5-account-activator?style=flat-square&logo=playstation&label=Release)](../../releases/latest)
+**PS5 Firmware 14.23 port of [Epinorr/ps5-account-activator](https://github.com/Epinorr/ps5-account-activator) (`v2.1.0`) — lightweight all-in-one offline Account Activator & NP Fake Signin payload.**
+
+[![Build Status](https://img.shields.io/github/actions/workflow/status/KacperFR/Kacpers-PS5-Account-Activator/ps5.yml?branch=main&style=flat-square&logo=github&label=Build)](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/actions)
+[![Latest Release](https://img.shields.io/github/v/release/KacperFR/Kacpers-PS5-Account-Activator?style=flat-square&logo=playstation&label=Release)](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/releases/latest)
+[![Firmware](https://img.shields.io/badge/PS5%20Firmware-14.23%20(ElNino)-0B6EFD?style=flat-square)](https://github.com/BreadJS/elnino)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-PS5-003791?style=flat-square&logo=playstation)](https://github.com/ps5-payload-dev/sdk)
 
-[📥 Download Latest ELF](../../releases/latest) • [⚙️ How It Works](#-execution-flow--behavior) • [🛠️ Build from Source](#️-building-from-source)
+[📥 Download Latest ELF](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/releases/latest) • [⚙️ How It Works](#execution-flow--behavior) • [🛠️ Build from Source](#building-from-source)
 
 </div>
 
 ---
 
-## ✨ Key Features
+### What Changed for PS5 Firmware 14.23
 
-* **⚡ One-Shot Execution:** Automatically detects the active foreground user, checks registry states, and performs offline activation + fake sign-in without requiring multiple payloads.
-* **🛡️ Idempotent & Safe:** Smart state verification ensures registry values and NP `.dat` files are only written when necessary, preventing redundant writes or data corruption.
-* **🌍 Automatic Region Detection:** Dynamically adjusts account locale and country settings based on your PS5's system language.
-* **🔔 Clean System Notifications:** Displays clear, real-time status notifications directly on your PS5 screen.
-* **🪶 Optimized Binary:** Stripped of legacy PS4 memory-patching overhead, compiled with garbage-collected sections for a minimal footprint.
+- **Built against `ps5-payload-dev/sdk` HEAD** instead of `v0.42`, adding full `0x1423` (14.00–14.42) kernel offsets.
+- **`crt1.o` compiled from SDK source with `clang-18` / `lld-18`** (per [0iy/ps5-14.23-build-guide](https://github.com/0iy/ps5-14.23-build-guide)), avoiding the silent pre-`main()` crash on 14.23 caused by the `clang-22` `crt1.o` in the SDK release ZIP.
+- Automated GitHub Actions (`ubuntu-24.04`) CI with `__kernel_init` verification (`>= 3000` bytes) and GitHub Release packaging.
+- Compatible with **[ElNino](https://github.com/BreadJS/elnino)** (`14.00–14.23`) + `elfldr`.
 
 ---
 
-## ⚙️ Execution Flow & Behavior
+## Key Features
 
-When injected, the payload evaluates the current foreground user and follows an intelligent, non-destructive flow:
+- **One-Shot Execution:** Automatically detects the active foreground user, checks registry states, and performs offline activation + NP fake sign-in in one run (enabling local USB save exports and Game Base for homebrew like Discord NG).
+- **Idempotent & Safe:** Smart state verification ensures registry values and NP `.dat` files are only written when necessary — re-running on an already-activated & fake-signed-in profile makes no writes.
+- **Automatic Region Detection:** Adjusts account locale and country settings based on your PS5's system language.
+- **Clean System Notifications:** Displays real-time status notifications directly on your PS5 screen.
+
+---
+
+## Execution Flow & Behavior
 
 1. **Foreground User Detection:** Identifies the currently logged-in local user profile.
 2. **Offline Activation Check:** Reads the user's Account ID; if unactivated (`0`), generates and writes a valid offline Account ID to the registry.
 3. **Sign-In State Verification:** Checks if the profile is already in an active Fake Sign-in state.
-4. **NP Provisioning:** If signed out, generates HMAC-MD5 signed `.dat` files (`auth.dat`, `account.dat`, `token.dat`, `config.dat`) and updates the required NP registry flags.
+4. **NP Provisioning:** If signed out, writes HMAC-MD5 signed `.dat` files (`auth.dat`, `account.dat`, `config.dat`) and updates the required NP registry flags.
 
 ### State Matrix
 
 | Initial Account State | Initial NP State | Action Taken by Payload | PS5 Notification |
 | :--- | :--- | :--- | :--- |
-| ❌ Inactive | ❌ Signed Out | **Activates Account** ➔ **Applies Fake Signin** | `Activated + Signed in🐈` |
-| ✅ Active | ❌ Signed Out | *Skips Activation* ➔ **Applies Fake Signin** | `Signed in🐈` |
-| ✅ Active | ✅ Signed In | *Skips Activation* ➔ *Skips Fake Signin* | `Already Activated + Signed in🐈` |
+| Inactive | Signed Out | **Activates Account** -> **Applies Fake Signin** | `Activated + Signed in🐈` |
+| Active | Signed Out | *Skips Activation* -> **Applies Fake Signin** | `Signed in🐈` |
+| Active | Signed In | *Skips Activation* -> *Skips Fake Signin* | `Already Activated + Signed in🐈` |
 
 ---
 
-## 🚀 Usage & Requirements
+## Usage & Requirements (PS5 14.23)
 
 ### Requirements
-* A Jailbroken / Exploited **PlayStation 5** console.
-* Any standard PS5 ELF payload loader (e.g., via `payloadmanager`, built-in ELF loader on port `9021`, or web-based payload sender).
+- A PS5 on firmware **14.23** jailbroken with **[ElNino](https://github.com/BreadJS/elnino)** (with `elfldr` listening on port `9021`).
 
 ### Quick Start
-1. Download `AIO-Activator.elf` from the **[Latest Release](../../releases/latest)** page.
-2. Log into the PS5 user profile you wish to activate.
-3. Send the `.elf` file to your PS5 using your preferred payload sender (e.g., `nc <PS5_IP> 9021 < AIO-Activator.elf`).
-4. Wait for the on-screen notification confirming activation and sign-in, then reboot or re-login to apply all profile changes.
+1. Download `AIO-Activator.elf` from the **[Latest Release](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/releases/latest)** page.
+2. Log into the local PS5 user profile you wish to activate.
+3. Send `AIO-Activator.elf` to your PS5 (`<PS5-IP>:9021`).
+4. Wait for the on-screen notification confirming activation and fake sign-in, then reboot or re-login to apply all profile changes.
 
 ---
 
-## 🛠️ Building from Source
+## Building from Source
 
-This project uses the **[PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk)**. Note that GitHub Actions automatically builds, validates, and packages the ELF on every push and release tag.
+GitHub Actions ([`.github/workflows/ps5.yml`](.github/workflows/ps5.yml)) builds and verifies `AIO-Activator.elf` automatically on every push and release tag.
 
-### Prerequisites (Ubuntu / Debian)
+To build manually on Ubuntu 24.04:
+
 ```bash
 sudo apt-get update
-sudo apt-get install -y clang-18 lld-18 python3 xxd git make
-```
+sudo apt-get install -y clang-18 lld-18 llvm-18 build-essential binutils python3 xxd git make
 
-### Build Steps
-1. **Install the PS5 Payload SDK (v0.42):**
-   ```bash
-   git clone --depth 1 --branch v0.42 [https://github.com/ps5-payload-dev/sdk.git](https://github.com/ps5-payload-dev/sdk.git)
-   make -C sdk DESTDIR=/tmp/ps5-payload-sdk clean install
-   export PS5_PAYLOAD_SDK=/tmp/ps5-payload-sdk
-   ```
+# 1. Build PS5 Payload SDK HEAD from source with clang-18 / lld-18
+git clone --depth 1 https://github.com/ps5-payload-dev/sdk.git /tmp/ps5-sdk-src
+make -C /tmp/ps5-sdk-src DESTDIR=/tmp/ps5-payload-sdk LLVM_CONFIG=/usr/bin/llvm-config-18 clean install
 
-2. **Clone and Compile the Payload:**
-   ```bash
-   git clone [https://github.com/Epinorr/ps5-account-activator.git](https://github.com/Epinorr/ps5-account-activator.git)
-   cd ps5-account-activator
-   make clean && make all
-   ```
-   *Note: The build process automatically runs `tools/prepare_upstream.sh` to fetch upstream binary `.dat` templates and generate the required C headers.*
+# 2. Verify crt1.o (__kernel_init should be ~3830 bytes, NOT 2920)
+readelf -sW /tmp/ps5-payload-sdk/target/lib/crt1.o | grep __kernel_init
 
-The compiled binary will be generated at the project root as `AIO-Activator.elf`.
-
----
-
-## 📁 Project Structure
-
-```text
-├── .github/workflows/
-│   └── ps5.yml                # Automated CI/CD build & GitHub Release pipeline
-├── include/
-│   ├── account_activator.h    # Offline account activation definitions
-│   └── notification.h         # Unified PS5 notification wrapper
-├── src/
-│   ├── account_activator.c    # Registry offline activation logic
-│   └── notification.c         # System notification sender (EPINOR formatted)
-├── tools/
-│   ├── prepare_upstream.sh    # Fetches & patches NP .dat templates into C headers
-│   └── validate_project.py    # Pre-build structural sanity checks
-├── hmac_md5.h                 # Standalone RFC 2104 HMAC-MD5 implementation
-├── np-fake-signin.c           # Main entry point & NP Fake Signin provisioning
-└── Makefile                   # Prospero toolchain build configuration
+# 3. Build AIO-Activator.elf
+export PS5_PAYLOAD_SDK=/tmp/ps5-payload-sdk
+export LLVM_CONFIG=/usr/bin/llvm-config-18
+make clean && make all
 ```
 
 ---
 
-## 🤝 Credits & Acknowledgments
+## Credits
 
-This combined utility builds upon the research and open-source work of the PS5 scene:
-
-* **[earthonion/np-fake-signin](https://github.com/earthonion/np-fake-signin)** — Original NP Fake Signin research, `.dat` structure analysis, and template generation.
-* **[etaHEN](https://github.com/etaHEN/etaHEN) & [PS5Dev/OffAct](https://github.com/ps5-payload-dev/offact)** — Offline account activation algorithm and registry key mappings.
-* **[ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk)** — Prospero Clang toolchain and SDK libraries.
+- **[Epinorr](https://github.com/Epinorr)** — creator of **[ps5-account-activator](https://github.com/Epinorr/ps5-account-activator)** (`v2.1.0`), which this 14.23 port is based on.
+- **[earthonion/np-fake-signin](https://github.com/earthonion/np-fake-signin)** — original NP Fake Signin research, `.dat` structure analysis, and template generation.
+- **[etaHEN](https://github.com/etaHEN/etaHEN) & [PS5Dev/OffAct](https://github.com/ps5-payload-dev/offact)** — offline account activation algorithm and registry key mappings.
+- **[ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk)** — Prospero Clang toolchain and PS5 Payload SDK.
+- **[0iy/ps5-14.23-build-guide](https://github.com/0iy/ps5-14.23-build-guide)** — `clang-18` `crt1.o` build fix for PS5 14.23.
+- **[BreadJS](https://github.com/BreadJS)**, **Ascend**, and **GK1899** — [ElNino](https://github.com/BreadJS/elnino) 14.00–14.23 WebKit jailbreak.
 
 ---
 
-## 📄 License
+## License
 
-This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for full details.
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).
