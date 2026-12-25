@@ -1,5 +1,5 @@
 <div align="center">
-<img src="assets/banner.png" alt="Kacper's PS5 Account Activator" width="100%">
+<img src="assets/kacper-banner.png" alt="Kacper's PS5 Account Activator" width="100%">
 
 # Kacper's PS5 Account Activator
 
