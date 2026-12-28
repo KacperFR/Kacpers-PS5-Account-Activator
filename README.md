@@ -27,10 +27,10 @@
 | Firmware Range | Status | Notes |
 | :--- | :--- | :--- |
 | **14.23** | ✅ **Tested & Confirmed** | Verified with [ElNino](https://github.com/BreadJS/elnino) + `elfldr`. |
-| **14.00 – 14.42** *(other versions)* | 🟡 **Should Work (Untested)** | Payload code is firmware-agnostic and compiled against `ps5-payload-dev/sdk` HEAD with full `14.00`–`14.42` (`0x1400`–`0x1442`) kernel offsets, though **only 14.23 is tested right now**. |
+| **14.42** | ✅ **Tested & Confirmed** | Payload code is firmware-agnostic and compiled against `ps5-payload-dev/sdk` HEAD with full `14.00`–`14.42` (`0x1400`–`0x1442`) kernel offsets, though **only 14.23/14.42 is tested right now**. |
 
 > [!NOTE]
-> `14.00` through `14.42` share the same kernel offsets in `ps5-payload-dev/sdk` and the payload only uses standard userland PS5 libraries (`SceUserService`, `SceRegMgr`, `SceSystemService`, `libkernel`). All firmwares from **14.00 up to 14.42** should work as long as you have a working jailbreak / `elfldr`, but only **14.23** has been tested on hardware so far.
+> `14.00` through `14.42` share the same kernel offsets in `ps5-payload-dev/sdk` and the payload only uses standard userland PS5 libraries (`SceUserService`, `SceRegMgr`, `SceSystemService`, `libkernel`). All firmwares from **14.00 up to 14.42** should work as long as you have a working jailbreak / `elfldr`, but only **14.23/14.42** has been tested on hardware so far.
 
 ---
 
