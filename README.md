@@ -7,10 +7,10 @@
 
 [![Build Status](https://img.shields.io/github/actions/workflow/status/KacperFR/Kacpers-PS5-Account-Activator/ps5.yml?branch=main&style=flat-square&logo=github&label=Build)](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/actions)
 [![Latest Release](https://img.shields.io/github/v/release/KacperFR/Kacpers-PS5-Account-Activator?style=flat-square&logo=playstation&label=Release)](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/releases/latest)
-[![Firmware](https://img.shields.io/badge/PS5%20Firmware-14.00%20--%2014.42%20(14.23%20Tested)-0B6EFD?style=flat-square)](#firmware-support)
+[![Firmware](https://img.shields.io/badge/PS5%20Firmware-14.xx%20(14.00%20--%2014.42%2B)-0B6EFD?style=flat-square)](#firmware-support)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
 
-[📥 Download Latest ELF](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/releases/latest) • [🎮 Firmware Support](#firmware-support) • [⚙️ How It Works](#execution-flow--behavior) • [🛠️ Build from Source](#building-from-source)
+[📥 Download Latest ELF](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/releases/latest) • [🎮 Firmware Support](#firmware-support) • [📋 Chiaki & Save IDs](#exported-ids-chiaki--save-tools) • [⚙️ How It Works](#execution-flow--behavior) • [🛠️ Build from Source](#building-from-source)
 
 </div>
 
@@ -18,7 +18,7 @@
 
 ## Overview
 
-**Kacper's PS5 Account Activator** (`AIO-Activator.elf`) is a single-shot PS5 payload that activates your local user profile offline and provisions a valid NP Fake Sign-in state in one run. This unlocks features that normally require a PSN account—such as local USB save exports and Game Base support for homebrew like Discord NG—without ever connecting to Sony's servers.
+**Kacper's PS5 Account Activator** (`AIO-Activator.elf`) is a single-shot PS5 payload that activates your local user profile offline, provisions a valid NP Fake Sign-in state, and exports all of your account identifiers (**User ID**, **Account ID**, and **Chiaki Base64 ID**) in one run. This unlocks features that normally require a PSN account—such as **Chiaki / `chiaki-ng` Remote Play**, **USB save exports / save migrators**, and **Game Base** support for homebrew like Discord NG—without ever connecting to Sony's servers.
 
 ---
 
@@ -53,7 +53,33 @@
 2. **Offline Activation:** Reads the profile's Account ID; if unactivated (`0`), generates and writes an offline Account ID, sets account type to `np`, and sets activation flags. Existing non-zero Account IDs are preserved.
 3. **Region & Profile Setup:** Detects the console's system language to populate country, language, and locale metadata.
 4. **NP Provisioning:** Builds and writes properly HMAC-MD5 signed `config.dat`, `account.dat`, and `auth.dat` under `/system_data/priv/home/<user_id>/`, then updates the corresponding NP registry keys.
-5. **Completion Prompt:** Sends an on-screen notification prompting a PS5 reboot so `SceShellCore` and Game Base load the updated NP state.
+5. **ID Export & Notification:** Encodes your 64-bit Account ID to little-endian Base64 for Chiaki, writes a full report to `/data/ps5_account_info.txt` (and any mounted USB drive at `/mnt/usb0`–`/mnt/usb3`), prints it to `stdout`, and displays your User ID, Account ID, and Chiaki Base64 on screen.
+
+---
+
+## Exported IDs (Chiaki & Save Tools)
+
+Every run displays your IDs in the PS5 notification and saves a copy-pasteable file to `/data/ps5_account_info.txt` (plus `ps5_account_info.txt` on the root of any plugged-in USB drive):
+
+```text
+=== Kacper's PS5 Account Activator ===
+Username       : User1
+Profile Slot   : 1
+User ID (Hex)  : 0x10000000
+User ID (Dec)  : 268435456
+Account ID Hex : 0123456789abcdef
+Account ID Dec : 81985529216486895
+Chiaki Base64  : 782rqWeFIwE=
+Region         : us / en (en-US)
+Save Path      : /user/home/10000000/savedata
+NP Home Path   : /system_data/priv/home/10000000
+```
+
+| Field | Used For |
+| :--- | :--- |
+| **`Chiaki Base64`** | Paste directly into **Chiaki** / **`chiaki-ng`** as your PSN Account ID (8-byte little-endian Base64, 12 chars ending in `=`). |
+| **`Account ID Hex`** | Used by PS5 save tools, save migrators, and Apollo Save Tool (`16`-char hex). |
+| **`User ID (Hex)`** | Local PS5 home folder ID (`/user/home/<uid>/savedata`). |
 
 ### State Matrix
 
@@ -71,13 +97,15 @@
 ## Usage & Requirements
 
 ### Requirements
-- A jailbroken PS5 on firmware **14.00 – 14.42** (**14.23** tested) with an ELF loader (`elfldr`) listening on port `9021` (for example via **[ElNino](https://github.com/BreadJS/elnino)**).
+- A jailbroken PS5 on firmware **14.xx** (`14.00 – 14.42+`, **14.23** tested) with an ELF loader (`elfldr`) listening on port `9021` (for example via **[ElNino](https://github.com/BreadJS/elnino)**).
+- *(Optional)* A USB drive plugged into your PS5 if you want `ps5_account_info.txt` saved straight to USB.
 
 ### Quick Start
 1. Download `AIO-Activator.elf` from the **[Latest Release](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/releases/latest)** page.
-2. Log into the local PS5 user profile you want to activate.
+2. Log into the local PS5 user profile you want to activate or inspect.
 3. Send `AIO-Activator.elf` to your PS5 (`<PS5-IP>:9021`).
-4. Wait for the on-screen confirmation notification, then **reboot your PS5** for `SceShellCore` and Game Base to apply the changes.
+4. Read your **User ID**, **Account ID**, and **Chiaki Base64** directly from the on-screen notification, `/data/ps5_account_info.txt`, or your USB drive.
+5. If this was your first activation / fake sign-in, **reboot your PS5 once** so `SceShellCore` and Game Base load the updated NP state. Repeat runs on an already-active profile require **no reboot**.
 
 ---
 
