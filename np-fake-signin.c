@@ -222,7 +222,7 @@ static void base64_encode_u64_le(uint64_t val, char out[13]) {
 
 static int dump_account_info(const char *username, int account_numb,
                              uint32_t user_id, uint64_t account_id,
-                             const char *chiaki_b64,
+                             const char *account_id_b64,
                              const char *country, const char *lang,
                              const char *locale, int *usb_written) {
     char info[1024];
@@ -234,14 +234,14 @@ static int dump_account_info(const char *username, int account_numb,
         "User ID (Dec)  : %u\n"
         "Account ID Hex : %016" PRIx64 "\n"
         "Account ID Dec : %" PRIu64 "\n"
-        "Chiaki Base64  : %s\n"
+        "Account ID B64 : %s\n"
         "Region         : %s / %s (%s)\n"
         "Save Path      : /user/home/%x/savedata\n"
         "NP Home Path   : /system_data/priv/home/%x\n",
         username, account_numb,
         user_id, user_id,
         account_id, account_id,
-        chiaki_b64,
+        account_id_b64,
         country, lang, locale,
         user_id, user_id);
 
@@ -401,13 +401,13 @@ int main(void) {
         return 1;
     }
 
-    /* Step 4: Encode Chiaki Base64 ID, dump info to /data (+ USB if mounted), and notify */
-    char chiaki_b64[13] = {0};
-    base64_encode_u64_le(account_id, chiaki_b64);
+    /* Step 4: Encode Base64 Account ID, dump info to /data (+ USB if mounted), and notify */
+    char account_id_b64[13] = {0};
+    base64_encode_u64_le(account_id, account_id_b64);
 
     int usb_written = 0;
     dump_account_info(username, account_numb, (uint32_t)user_id, account_id,
-                      chiaki_b64, region.country, region.lang, region.locale,
+                      account_id_b64, region.country, region.lang, region.locale,
                       &usb_written);
 
     const char *header;
@@ -421,8 +421,8 @@ int main(void) {
 
     char msg[512];
     snprintf(msg, sizeof(msg),
-             "%s\nUser: %s (UID: %x)\nAccID: %016" PRIx64 "\nChiaki: %s\nSaved: /data/ps5_account_info.txt%s",
-             header, username, (unsigned)user_id, account_id, chiaki_b64,
+             "%s\nUser: %s (UID: %x)\nAccID: %016" PRIx64 "\nAccID B64: %s\nSaved: /data/ps5_account_info.txt%s",
+             header, username, (unsigned)user_id, account_id, account_id_b64,
              usb_written ? " + USB" : "");
     notify_epinor(msg);
 

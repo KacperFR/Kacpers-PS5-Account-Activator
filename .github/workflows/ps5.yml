@@ -126,18 +126,18 @@ jobs:
           generate_release_notes: true
           prerelease: false
           body: |
-            PS5 firmware **14.xx** (`14.00 – 14.42+`) all-in-one offline Account Activator, NP Fake Sign-in, and Account/Chiaki ID exporter payload.
+            PS5 firmware **14.xx** (`14.00 – 14.42+`) all-in-one offline Account Activator, NP Fake Sign-in, and User/Account ID exporter payload.
 
             ### What's Included
             - **Offline Account Activation + NP Fake Sign-in** in one shot (preserves existing Account IDs and fixes multi-user slot targeting).
-            - **On-screen & File ID Export:** Shows your **User ID** (hex), **Account ID** (hex/dec for save tools), and **Chiaki Base64 ID** on screen, prints them to `stdout`, and saves them to `/data/ps5_account_info.txt` (plus USB root if a USB drive is mounted).
+            - **On-screen & File ID Export:** Shows your **User ID** (hex) and **Account ID** (hex, decimal & Base64) on screen, prints them to `stdout`, and saves them to `/data/ps5_account_info.txt` (plus USB root if a USB drive is mounted) — usable with Chiaki and save signing tools.
             - Built against `ps5-payload-dev/sdk` HEAD with **clang-18 / lld-18** (`crt1.o` verified) for full **14.xx** (`14.00 – 14.42+`) support.
 
             ### Usage
             1. Jailbreak your 14.xx PS5 (e.g. with [ElNino](https://github.com/BreadJS/elnino)) so `elfldr` is listening on port `9021`.
             2. Log into the local PS5 user profile you want to activate or inspect.
             3. Send `AIO-Activator.elf` to `<PS5-IP>:9021`.
-            4. Read your **User ID**, **Account ID**, and **Chiaki Base64** directly from the on-screen notification or `/data/ps5_account_info.txt` (and USB if plugged in). Reboot once if this was your first activation/fake sign-in.
+            4. Read your **User ID** and **Account ID (Hex & Base64)** directly from the on-screen notification or `/data/ps5_account_info.txt` (and USB if plugged in). Reboot once if this was your first activation/fake sign-in.
           files: |
             dist/AIO-Activator.elf
             dist/SHA256SUMS.txt
