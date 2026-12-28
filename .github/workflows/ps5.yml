@@ -1,4 +1,4 @@
-name: Build PS5 14.23 Payload
+name: Build PS5 14.xx Payload
 
 on:
   push:
@@ -11,7 +11,7 @@ on:
 
 jobs:
   build:
-    name: Build ELF (PS5 14.23)
+    name: Build ELF (PS5 14.xx)
     runs-on: ubuntu-24.04
     env:
       LLVM_CONFIG: /usr/bin/llvm-config-18
@@ -91,7 +91,7 @@ jobs:
       - name: Upload payload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Kacpers-PS5-Account-Activator-14.23
+          name: Kacpers-PS5-Account-Activator-14.xx
           if-no-files-found: error
           path: |
             AIO-Activator.elf
@@ -109,7 +109,7 @@ jobs:
       - name: Download build artifact
         uses: actions/download-artifact@v4
         with:
-          name: Kacpers-PS5-Account-Activator-14.23
+          name: Kacpers-PS5-Account-Activator-14.xx
           path: dist
 
       - name: Verify release files
@@ -122,22 +122,22 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Kacper's PS5 Account Activator ${{ github.ref_name }} (PS5 14.23)
+          name: Kacper's PS5 Account Activator ${{ github.ref_name }} (PS5 14.xx)
           generate_release_notes: true
           prerelease: false
           body: |
-            PS5 firmware **14.23** port of [Epinorr/ps5-account-activator](https://github.com/Epinorr/ps5-account-activator) (`v2.1.0`) — all-in-one offline Account Activator + NP Fake Signin payload.
+            PS5 firmware **14.xx** (`14.00 – 14.42+`) all-in-one offline Account Activator, NP Fake Sign-in, and Account/Chiaki ID exporter payload.
 
-            ### Build Details
-            - Built against `ps5-payload-dev/sdk` HEAD (includes `0x1423` kernel offsets).
-            - `crt1.o` compiled from SDK source with **clang-18 / lld-18** (per [0iy/ps5-14.23-build-guide](https://github.com/0iy/ps5-14.23-build-guide)) to avoid the `clang-22` pre-`main()` crash on 14.23.
-            - Compatible with PS5 firmware **14.23** via [ElNino](https://github.com/BreadJS/elnino) + `elfldr`.
+            ### What's Included
+            - **Offline Account Activation + NP Fake Sign-in** in one shot (preserves existing Account IDs and fixes multi-user slot targeting).
+            - **On-screen & File ID Export:** Shows your **User ID** (hex), **Account ID** (hex/dec for save tools), and **Chiaki Base64 ID** on screen, prints them to `stdout`, and saves them to `/data/ps5_account_info.txt` (plus USB root if a USB drive is mounted).
+            - Built against `ps5-payload-dev/sdk` HEAD with **clang-18 / lld-18** (`crt1.o` verified) for full **14.xx** (`14.00 – 14.42+`) support.
 
             ### Usage
-            1. Jailbreak your 14.23 PS5 (e.g. with [ElNino](https://github.com/BreadJS/elnino)) so `elfldr` is listening on port `9021`.
-            2. Log into the local PS5 user profile you want to offline-activate.
+            1. Jailbreak your 14.xx PS5 (e.g. with [ElNino](https://github.com/BreadJS/elnino)) so `elfldr` is listening on port `9021`.
+            2. Log into the local PS5 user profile you want to activate or inspect.
             3. Send `AIO-Activator.elf` to `<PS5-IP>:9021`.
-            4. Wait for the on-screen notification confirming activation & fake sign-in, then reboot or re-login to apply all profile changes.
+            4. Read your **User ID**, **Account ID**, and **Chiaki Base64** directly from the on-screen notification or `/data/ps5_account_info.txt` (and USB if plugged in). Reboot once if this was your first activation/fake sign-in.
           files: |
             dist/AIO-Activator.elf
             dist/SHA256SUMS.txt

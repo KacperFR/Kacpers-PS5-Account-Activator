@@ -4,6 +4,7 @@
  * Based on earthonion/np-fake-signin and etaHEN / OffAct
  */
 
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +27,10 @@ typedef struct { uint32_t priority; } OrbisUserServiceInitializeParams;
 extern int32_t sceUserServiceInitialize(OrbisUserServiceInitializeParams *params);
 extern int32_t sceUserServiceTerminate(void);
 extern int32_t sceUserServiceGetForegroundUser(int32_t *userId);
+extern int32_t sceUserServiceGetInitialUser(int32_t *userId);
 extern int32_t sceSystemServiceParamGetInt(int32_t paramId, int32_t *value);
+
+#define SCE_USER_SERVICE_ERROR_ALREADY_INITIALIZED ((int32_t)0x80960003)
 
 /* Registry manager declarations */
 extern int32_t sceRegMgrSetInt(uint32_t key, int32_t value);
@@ -191,19 +195,122 @@ static int write_registry_state(uint32_t off) {
     return signin_rc;
 }
 
-static int set_registry_from_config(int account_numb) {
-    uint32_t slot_off = (uint32_t)(account_numb - 1) * 0x10000;
-    int rc = write_registry_state(0);
-    if (account_numb > 1) {
-        int rc2 = write_registry_state(slot_off);
-        if (rc2 != 0) rc = rc2;
+static void base64_encode_u64_le(uint64_t val, char out[13]) {
+    static const char b64[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    uint8_t in[8];
+    for (int i = 0; i < 8; i++) {
+        in[i] = (uint8_t)((val >> (i * 8)) & 0xFF);
     }
-    return rc;
+
+    out[0]  = b64[(in[0] >> 2) & 0x3F];
+    out[1]  = b64[((in[0] & 0x03) << 4) | ((in[1] >> 4) & 0x0F)];
+    out[2]  = b64[((in[1] & 0x0F) << 2) | ((in[2] >> 6) & 0x03)];
+    out[3]  = b64[in[2] & 0x3F];
+
+    out[4]  = b64[(in[3] >> 2) & 0x3F];
+    out[5]  = b64[((in[3] & 0x03) << 4) | ((in[4] >> 4) & 0x0F)];
+    out[6]  = b64[((in[4] & 0x0F) << 2) | ((in[5] >> 6) & 0x03)];
+    out[7]  = b64[in[5] & 0x3F];
+
+    out[8]  = b64[(in[6] >> 2) & 0x3F];
+    out[9]  = b64[((in[6] & 0x03) << 4) | ((in[7] >> 4) & 0x0F)];
+    out[10] = b64[(in[7] & 0x0F) << 2];
+    out[11] = '=';
+    out[12] = '\0';
+}
+
+static int dump_account_info(const char *username, int account_numb,
+                             uint32_t user_id, uint64_t account_id,
+                             const char *chiaki_b64,
+                             const char *country, const char *lang,
+                             const char *locale, int *usb_written) {
+    char info[1024];
+    int n = snprintf(info, sizeof(info),
+        "=== Kacper's PS5 Account Activator ===\n"
+        "Username       : %s\n"
+        "Profile Slot   : %d\n"
+        "User ID (Hex)  : 0x%08x\n"
+        "User ID (Dec)  : %u\n"
+        "Account ID Hex : %016" PRIx64 "\n"
+        "Account ID Dec : %" PRIu64 "\n"
+        "Chiaki Base64  : %s\n"
+        "Region         : %s / %s (%s)\n"
+        "Save Path      : /user/home/%x/savedata\n"
+        "NP Home Path   : /system_data/priv/home/%x\n",
+        username, account_numb,
+        user_id, user_id,
+        account_id, account_id,
+        chiaki_b64,
+        country, lang, locale,
+        user_id, user_id);
+
+    if (n <= 0) return -1;
+    size_t len = (size_t)n < sizeof(info) ? (size_t)n : sizeof(info) - 1;
+
+    fputs(info, stdout);
+    fflush(stdout);
+
+    int data_rc = write_file("/data/ps5_account_info.txt",
+                             (const unsigned char *)info, len);
+
+    *usb_written = 0;
+    struct stat mnt_st;
+    if (stat("/mnt", &mnt_st) == 0) {
+        for (int i = 0; i < 4; i++) {
+            char usb_dir[32];
+            char usb_path[64];
+            struct stat usb_st;
+            snprintf(usb_dir, sizeof(usb_dir), "/mnt/usb%d", i);
+            if (stat(usb_dir, &usb_st) == 0 && usb_st.st_dev != mnt_st.st_dev) {
+                snprintf(usb_path, sizeof(usb_path),
+                         "/mnt/usb%d/ps5_account_info.txt", i);
+                if (write_file(usb_path, (const unsigned char *)info, len) == 0) {
+                    *usb_written = 1;
+                    break;
+                }
+            }
+        }
+    }
+
+    return data_rc;
+}
+
+static int is_already_fake_signed_in(uint32_t user_id, int account_numb) {
+    if (account_numb < 1) return 0;
+    uint32_t slot_off = (uint32_t)(account_numb - 1) * 0x10000;
+    int32_t signin_val = 0;
+    if (sceRegMgrGetInt(REG_KEY_SIGNIN_FLAG + slot_off, &signin_val) != 0 ||
+        signin_val == 0) {
+        return 0;
+    }
+
+    char path[256];
+    snprintf(path, sizeof(path), "/system_data/priv/home/%x/np/account.dat", user_id);
+    if (access(path, F_OK) != 0) return 0;
+
+    snprintf(path, sizeof(path), "/system_data/priv/home/%x/np/auth.dat", user_id);
+    if (access(path, F_OK) != 0) return 0;
+
+    return 1;
+}
+
+static int set_registry_from_config(int account_numb) {
+    if (account_numb < 1) return -1;
+    uint32_t slot_off = (uint32_t)(account_numb - 1) * 0x10000;
+    return write_registry_state(slot_off);
 }
 
 int main(void) {
     OrbisUserServiceInitializeParams params = { .priority = 0x2bc };
-    sceUserServiceInitialize(&params);
+    int32_t init_rc = sceUserServiceInitialize(&params);
+    int did_init = (init_rc == 0);
+    if (init_rc != 0 && init_rc != SCE_USER_SERVICE_ERROR_ALREADY_INITIALIZED) {
+        char err_msg[128];
+        snprintf(err_msg, sizeof(err_msg), "UserService init failed (0x%x)", (unsigned)init_rc);
+        notify_epinor(err_msg);
+        return 1;
+    }
 
     char username[USERNAME_MAX] = {0};
     int activated_changed = 0;
@@ -212,24 +319,29 @@ int main(void) {
     int account_numb = 0;
     uint64_t account_id = 0;
 
-    if (sceUserServiceGetForegroundUser(&user_id) != 0) {
-        notify_epinor("Failed to get foreground user❌");
-        sceUserServiceTerminate();
-        return 1;
+    if (sceUserServiceGetForegroundUser(&user_id) != 0 || user_id == -1 || user_id == 0) {
+        if (sceUserServiceGetInitialUser(&user_id) != 0 || user_id == -1 || user_id == 0) {
+            notify_epinor("Failed to get active user!");
+            if (did_init) sceUserServiceTerminate();
+            return 1;
+        }
     }
 
     /* Step 1: Ensure foreground account is activated */
     if (account_activator_run(username, &activated_changed, &error_code,
                               &account_numb, &account_id) != 0) {
         char err_msg[128];
-        snprintf(err_msg, sizeof(err_msg), "Activation Failed (Err: %d)❌", error_code);
+        snprintf(err_msg, sizeof(err_msg), "Activation Failed (Err: %d)", error_code);
         notify_epinor(err_msg);
-        sceUserServiceTerminate();
+        if (did_init) sceUserServiceTerminate();
         return 1;
     }
 
+    int already_signed_in = (!activated_changed) &&
+                            is_already_fake_signed_in((uint32_t)user_id, account_numb);
+
     /* Step 2: Detect region from system language (always write NP files + registry
-     * so stale/expired PSN registry flags never cause a false "Already Signed in" skip;
+     * so stale/expired PSN registry flags never cause a false skip;
      * existing non-zero Account ID is preserved by account_activator_run above). */
     struct { const char *country; const char *lang; const char *locale; } region = {"us", "en", "en-US"};
     int32_t sys_lang = 1;
@@ -283,19 +395,37 @@ int main(void) {
 
     if (file_rc != 0 || reg_rc != 0) {
         char err_msg[160];
-        snprintf(err_msg, sizeof(err_msg), "Fake Sign-in failed (file=%d reg=0x%x)❌", file_rc, (unsigned)reg_rc);
+        snprintf(err_msg, sizeof(err_msg), "Fake Sign-in failed (file=%d reg=0x%x)", file_rc, (unsigned)reg_rc);
         notify_epinor(err_msg);
-        sceUserServiceTerminate();
+        if (did_init) sceUserServiceTerminate();
         return 1;
     }
 
-    /* Step 4: Report clean notification (PS5 requires a reboot for ShellCore/Game Base to reload NP state) */
+    /* Step 4: Encode Chiaki Base64 ID, dump info to /data (+ USB if mounted), and notify */
+    char chiaki_b64[13] = {0};
+    base64_encode_u64_le(account_id, chiaki_b64);
+
+    int usb_written = 0;
+    dump_account_info(username, account_numb, (uint32_t)user_id, account_id,
+                      chiaki_b64, region.country, region.lang, region.locale,
+                      &usb_written);
+
+    const char *header;
     if (activated_changed) {
-        notify_epinor("Activated + Fake Signed in!\nReboot PS5 to apply.");
+        header = "Activated + Fake Signed in! Reboot once to apply.";
+    } else if (already_signed_in) {
+        header = "Already Active & Signed in (No reboot needed)";
     } else {
-        notify_epinor("Fake Sign-in applied!\nReboot PS5 to apply.");
+        header = "Fake Sign-in applied! Reboot once to apply.";
     }
 
-    sceUserServiceTerminate();
+    char msg[512];
+    snprintf(msg, sizeof(msg),
+             "%s\nUser: %s (UID: %x)\nAccID: %016" PRIx64 "\nChiaki: %s\nSaved: /data/ps5_account_info.txt%s",
+             header, username, (unsigned)user_id, account_id, chiaki_b64,
+             usb_written ? " + USB" : "");
+    notify_epinor(msg);
+
+    if (did_init) sceUserServiceTerminate();
     return 0;
 }

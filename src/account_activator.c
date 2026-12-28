@@ -11,6 +11,7 @@
 #include <string.h>
 
 extern int sceUserServiceGetForegroundUser(int *user_id);
+extern int sceUserServiceGetInitialUser(int *user_id);
 extern int sceUserServiceGetUserName(int user_id, char *username, size_t size);
 
 extern int sceRegMgrGetStr(int entity, char *value, size_t size);
@@ -94,9 +95,12 @@ int account_activator_run(char username[USERNAME_MAX], int *changed, int *error_
     *account_id_out = 0;
 
     ret = sceUserServiceGetForegroundUser(&user_id);
-    if (ret != 0) {
-        *error_code = ret;
-        return ret;
+    if (ret != 0 || user_id == -1 || user_id == 0) {
+        ret = sceUserServiceGetInitialUser(&user_id);
+        if (ret != 0 || user_id == -1 || user_id == 0) {
+            *error_code = ret != 0 ? ret : ACCOUNT_ACTIVATOR_ERR_USERNAME;
+            return *error_code;
+        }
     }
 
     ret = sceUserServiceGetUserName(user_id, username, USERNAME_MAX);

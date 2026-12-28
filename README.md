@@ -3,7 +3,7 @@
 
 # Kacper's PS5 Account Activator
 
-**Lightweight, all-in-one offline Account Activator & NP Fake Sign-in payload for PS5 firmware 14.00 – 14.42.**
+**Lightweight, all-in-one offline Account Activator, NP Fake Sign-in, and Chiaki/Save ID exporter payload for PS5 firmware 14.xx (`14.00 – 14.42+`).**
 
 [![Build Status](https://img.shields.io/github/actions/workflow/status/KacperFR/Kacpers-PS5-Account-Activator/ps5.yml?branch=main&style=flat-square&logo=github&label=Build)](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/actions)
 [![Latest Release](https://img.shields.io/github/v/release/KacperFR/Kacpers-PS5-Account-Activator?style=flat-square&logo=playstation&label=Release)](https://github.com/KacperFR/Kacpers-PS5-Account-Activator/releases/latest)
@@ -40,7 +40,9 @@
 - **Save-Safe Account Preservation:** If your profile already has a non-zero Account ID, it is preserved untouched so existing saves are never invalidated while NP files and registry flags are cleanly refreshed.
 - **Valid Runtime HMAC-MD5 Signing:** Generates and signs `account.dat` and `auth.dat` with the proper `SceShellCore` HMAC-MD5 key at both build time and runtime so Game Base accepts the sign-in after reboot.
 - **Automatic Region Detection:** Reads your PS5's system language and automatically populates matching country, language, and locale values across `config.dat`, `account.dat`, and the registry.
-- **Clean System Notifications:** Displays real-time status and error notifications directly on your PS5 screen.
+- **Chiaki & Save Tool ID Export:** Displays your **User ID** (hex), **Account ID** (16-char hex for save tools/migrators), and **Chiaki Base64 ID** (little-endian 8-byte Base64 for Chiaki / chiaki-ng) right in the PS5 notification, prints them to `stdout`, and saves a full copy-pasteable report to `/data/ps5_account_info.txt` (plus `ps5_account_info.txt` on USB root if a USB drive is mounted).
+- **Multi-User Safe Slot Targeting:** Writes NP registry keys strictly to the active user's registry slot instead of overwriting Slot 1, and falls back to `sceUserServiceGetInitialUser` if no foreground user is reported.
+- **Clean System Notifications:** Displays real-time status, IDs, and error notifications directly on your PS5 screen.
 - **Reliable `clang-18` SDK Build:** Compiled with `clang-18` / `lld-18` against `ps5-payload-dev/sdk` HEAD (with automated `__kernel_init` size verification in CI) to avoid pre-`main()` `crt1.o` crashes on 14.xx firmwares.
 
 ---
@@ -57,8 +59,12 @@
 
 | Initial Account State | Action Taken by Payload | PS5 Notification |
 | :--- | :--- | :--- |
-| Inactive (`account_id == 0`) | **Activates Account** → **Writes NP Fake Sign-in files & registry** | `Activated + Fake Signed in! Reboot PS5 to apply.` |
-| Active (`account_id != 0`) | *Preserves Account ID* → **Writes/refreshes NP Fake Sign-in files & registry** | `Fake Sign-in applied! Reboot PS5 to apply.` |
+| Inactive (`account_id == 0`) | **Activates Account** → **Writes NP Fake Sign-in files & registry** → **Exports IDs** | `Activated + Fake Signed in! Reboot once to apply.` + User/AccID/Chiaki B64 |
+| Active (`account_id != 0`, not yet fake-signed-in) | *Preserves Account ID* → **Writes NP Fake Sign-in files & registry** → **Exports IDs** | `Fake Sign-in applied! Reboot once to apply.` + User/AccID/Chiaki B64 |
+| Already Active & Fake-Signed-In | *Preserves Account ID* → **Refreshes NP files & exports IDs** | `Already Active & Signed in (No reboot needed)` + User/AccID/Chiaki B64 |
+
+> [!NOTE]
+> **Why a one-time reboot is needed on first activation:** `SceShellCore` caches the user's Account ID and NP sign-in state in memory at boot, and killing `SceShellCore` triggers a kernel panic on PS5. You only need to reboot **once** after initial activation / fake sign-in; re-running the payload later to view or dump your User ID / Account ID / Chiaki Base64 requires **no reboot**.
 
 ---
 

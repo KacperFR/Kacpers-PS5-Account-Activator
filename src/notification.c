@@ -14,7 +14,7 @@ return sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
 
 void notify_epinor(const char *status_line) {
-char msg[512];
+char msg[1024];
 snprintf(msg, sizeof(msg), "%s\n\nKacper's PS5 Account Activator", status_line);
 send_notification(msg);
 }
