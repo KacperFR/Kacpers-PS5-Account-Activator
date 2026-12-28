@@ -279,18 +279,19 @@ static int dump_account_info(const char *username, int account_numb,
 static int is_already_fake_signed_in(uint32_t user_id, int account_numb) {
     if (account_numb < 1) return 0;
     uint32_t slot_off = (uint32_t)(account_numb - 1) * 0x10000;
-    int32_t signin_val = 0;
-    if (sceRegMgrGetInt(REG_KEY_SIGNIN_FLAG + slot_off, &signin_val) != 0 ||
-        signin_val == 0) {
+    char online_id[17] = {0};
+    if (sceRegMgrGetStr(REG_KEY_ONLINE_ID + slot_off, online_id, sizeof(online_id)) != 0 ||
+        online_id[0] == '\0') {
         return 0;
     }
 
     char path[256];
+    struct stat st;
     snprintf(path, sizeof(path), "/system_data/priv/home/%x/np/account.dat", user_id);
-    if (access(path, F_OK) != 0) return 0;
+    if (stat(path, &st) != 0 || st.st_size != (off_t)sizeof(acct_buf)) return 0;
 
     snprintf(path, sizeof(path), "/system_data/priv/home/%x/np/auth.dat", user_id);
-    if (access(path, F_OK) != 0) return 0;
+    if (stat(path, &st) != 0 || st.st_size != (off_t)sizeof(auth_buf)) return 0;
 
     return 1;
 }
